@@ -6,9 +6,24 @@ from agent.data_types import PermissionDecision, ToolCall
 class SecurityManager:
     def __init__(self) -> None:
         self._allowedRoot: Path = Path.cwd().resolve()
-        self._allowedCommands: list[list[str]] = []
+        self._allowedCommands: list[list[str]] = [
+            ["git", "status", "--short"],
+            ["git", "diff"],
+            ["git", "diff", "--stat"],
+            ["git", "diff", "--cached"],
+            ["git", "log", "-5", "--oneline"],
+        ]
 
     def check(self, call: ToolCall) -> PermissionDecision:
+        if call.name == "run_command":
+            if not isinstance(call.arguments, dict) or call.arguments.keys() != {"command"}:
+                return PermissionDecision(False, "Expected only the command argument")
+            command = call.arguments["command"]
+            # Exact list equality also enforces the string-array schema for JSON inputs.
+            if command not in self._allowedCommands:
+                return PermissionDecision(False, "Expected an allowlisted Git argument array")
+            return PermissionDecision(True, "Git command is allowed")
+
         if call.name not in ("list_files", "read_file", "write_file"):
             return PermissionDecision(False, f"Unsupported operation: {call.name}")
 
