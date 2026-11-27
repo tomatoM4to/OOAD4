@@ -56,3 +56,9 @@ class TaskResult:
     status: TaskStatus
     summary: str
     changedFiles: list[Path]
+
+
+@dataclass
+class PermissionDecision:
+    allowed: bool
+    reason: str
