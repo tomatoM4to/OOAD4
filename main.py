@@ -60,18 +60,35 @@ not run. Never claim to have executed unavailable commands."""
 
 
 def main() -> None:
-    model = os.environ.get("NVIDIA_MODEL", "").strip()
-    if not model:
-        raise SystemExit("NVIDIA_MODEL 환경 변수에 모델 ID를 설정하세요.")
-    if not os.environ.get("NVIDIA_API_KEY"):
-        raise SystemExit("NVIDIA_API_KEY 환경 변수를 설정하세요.")
+    import argparse
+    from getpass import getpass
 
-    context = ProjectContext(Path.cwd().resolve(), SYSTEM_PROMPT)
+    parser = argparse.ArgumentParser(description="프로젝트 디렉터리에서 Coding Agent를 실행합니다.")
+    parser.add_argument("--project", type=Path, default=Path("."), help="작업 디렉터리 (기본값: 현재 디렉터리)")
+    parser.add_argument("--model", default=os.environ.get("NVIDIA_MODEL", ""), help="NVIDIA 모델 ID")
+    parser.add_argument("--api-key", nargs="?", const="", default=os.environ.get("NVIDIA_API_KEY"),
+                        help="NVIDIA API 키. 값 없이 지정하면 숨김 입력합니다.")
+    args = parser.parse_args()
+    model = args.model.strip()
+    if not model:
+        parser.error("--model 또는 NVIDIA_MODEL 환경 변수로 모델 ID를 지정하세요.")
+    try:
+        os.chdir(args.project)
+    except OSError as error:
+        parser.error(f"프로젝트 디렉터리를 열 수 없습니다: {error}")
+    root = Path.cwd().resolve()
+
+    api_key = getpass("NVIDIA API 키: ") if args.api_key == "" else args.api_key
+    if not api_key or not api_key.strip():
+        parser.error("--api-key 또는 NVIDIA_API_KEY 환경 변수로 API 키를 지정하세요.")
+    os.environ["NVIDIA_API_KEY"] = api_key.strip()
+
+    context = ProjectContext(root, SYSTEM_PROMPT)
     llm = LLMClient(modelName=model, timeout=180)
     security = SecurityManager()
     tool_manager = ToolManager()
     tool_manager.register(FileTool(security))
-    tool_manager.register(CommandTool(security, workingDirectory=Path.cwd().resolve(), timeout=60))
+    tool_manager.register(CommandTool(security, workingDirectory=root, timeout=60))
     agent = AgentExecutor(context, llm, tool_manager, maxIterations=50)
     ChatInterface(agent).run()
 
